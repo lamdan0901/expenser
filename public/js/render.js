@@ -52,6 +52,73 @@ export function expandSection(section) {
 let sheet = null;
 /** Rows hidden by the optimistic delete chip; they stop counting until undone. */
 let pendingDeletes = new Set();
+let activeRecords = null;
+const recordsDialog = byId("records-dialog");
+
+initRecordPreviews();
+
+/** Keep the live table and its editing/drag handlers when showing all rows. */
+function initRecordPreviews() {
+  byId("records-close").addEventListener("click", closeRecords);
+  recordsDialog.addEventListener("close", () => {
+    if (!recordsDialog.open) closeRecords();
+  });
+
+  for (const section of document.querySelectorAll(".section[data-section]")) {
+    const tableScroll = section.querySelector(".table-scroll");
+    const tbody = tableScroll.querySelector("tbody");
+    const button = el("button", "show-more", "Show more");
+    button.type = "button";
+    button.hidden = true;
+    button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute("aria-controls", "records-dialog");
+    button.prepend(iconGlyph("layers"));
+    tableScroll.after(button);
+
+    const preview = { tableScroll, button, update };
+    function update() {
+      let count = 0;
+      for (const row of tbody.children) {
+        const overflow = row.hasAttribute("data-id") && !row.hidden && ++count > 10;
+        row.classList.toggle("record-overflow", overflow && activeRecords !== preview);
+      }
+      button.hidden = count <= 10;
+    }
+
+    button.addEventListener("click", () => {
+      activeRecords = preview;
+      recordsDialog.className = Array.from(section.classList)
+        .filter((name) => name !== "section" && name !== "collapsed")
+        .concat("records-dialog").join(" ");
+      byId("records-title").textContent = section.querySelector("h2").textContent;
+      recordsDialog.append(tableScroll);
+      const undoStack = byId("undo-stack");
+      if (undoStack) recordsDialog.append(undoStack);
+      update();
+      recordsDialog.showModal();
+      tableScroll.scrollTop = 0;
+    });
+
+    new MutationObserver(update).observe(tbody, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["hidden"],
+    });
+    update();
+  }
+}
+
+export function closeRecords() {
+  if (activeRecords === null) return;
+  recordsDialog.close();
+  const preview = activeRecords;
+  activeRecords = null;
+  preview.button.before(preview.tableScroll);
+  const undoStack = recordsDialog.querySelector("#undo-stack");
+  if (undoStack) document.body.append(undoStack);
+  preview.update();
+}
 
 /**
  * Paints every section from a `MonthView`: income and expense entries, the

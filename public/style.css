@@ -277,7 +277,7 @@ body:has(dialog[open]) { overflow: hidden; }
 #entry-delete { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: 1px solid #9b4f57; border-radius: 12px; background: #542a3066; color: var(--red); cursor: pointer; }
 #entry-delete:hover { background: #663238; }
 #entry-delete:disabled { opacity: .5; cursor: default; }
-#entry-close { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); color: var(--dim); cursor: pointer; }
+#entry-close, #records-close { width: 44px; height: 44px; flex-shrink: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); color: var(--dim); cursor: pointer; }
 .entry-dialog .composer-wrap { padding: 0; }
 .entry-dialog .composer { display: flex; flex-direction: column; align-items: stretch; padding: 0; border: 0; background: none; box-shadow: none; gap: 12px; }
 .entry-dialog .seg { order: 0; flex: none; }
@@ -994,6 +994,41 @@ tbody tr.draft .handle {
   text-decoration: underline;
 }
 
+.record-overflow { display: none !important; }
+.show-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel2);
+  color: var(--dim);
+  cursor: pointer;
+}
+.show-more:hover { color: var(--text); border-color: var(--accent); }
+.records-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  border: 0;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+}
+.records-dialog[open] { display: flex; flex-direction: column; }
+.records-dialog > .entry-dialog-head { flex-shrink: 0; }
+.records-dialog > .table-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+
+.collapsed .show-more,
 .collapsed table,
 .collapsed .table-scroll,
 .collapsed .add-row {

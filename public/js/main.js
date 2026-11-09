@@ -21,6 +21,7 @@ import {
   addDebtRow,
   addEntry,
   addFixedRow,
+  closeRecords,
   forgetRow,
   getDebtInitial,
   getDebtRemaining,
@@ -111,6 +112,7 @@ async function boot() {
 
 function showGate(message = "") {
   composer.close();
+  closeRecords();
   gate.hidden = false;
   setup.hidden = true;
   app.hidden = true;
@@ -286,6 +288,7 @@ function stepMonth(delta) {
 
 async function loadMonth(ym) {
   const seq = ++loadSeq;
+  if (activeYm !== ym) closeRecords();
   activeYm = ym;
   monthLabel.textContent = ymLabel(ym);
   composer.setMonth(ym);

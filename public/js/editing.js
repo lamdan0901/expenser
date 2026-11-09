@@ -627,6 +627,7 @@ function addUndoChip(key) {
     stack.id = "undo-stack";
     document.body.append(stack);
   }
+  (document.querySelector("#records-dialog[open]") ?? document.body).append(stack);
 
   const chip = el("div", "undo-chip");
   const label = el("span", "undo-text", "Deleted");
