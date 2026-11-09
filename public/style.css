@@ -238,7 +238,7 @@ header {
   color: var(--green);
 }
 
-.composer input {
+.composer input, .composer textarea {
   flex: 1 1 140px;
   min-width: 0;
   background: transparent;
@@ -250,9 +250,51 @@ header {
   padding: 6px 18px;
 }
 
-.composer input::placeholder {
+.composer input::placeholder, .composer textarea::placeholder {
   color: var(--faint);
 }
+
+.composer textarea { flex: 1 1 160px; resize: none; overflow-y: hidden; }
+.amount-preview, .debt-preview, .balance-label, .mobile-actions { display: none; }
+
+.entry-dialog {
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 18px 50px #0007;
+}
+.entry-dialog::backdrop { background: #0009; backdrop-filter: blur(3px); }
+body:has(dialog[open]) { overflow: hidden; }
+.entry-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.entry-dialog-head h2 { font-size: 20px; margin-right: auto; }
+#entry-delete { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: 1px solid #9b4f57; border-radius: 12px; background: #542a3066; color: var(--red); cursor: pointer; }
+#entry-delete:hover { background: #663238; }
+#entry-delete:disabled { opacity: .5; cursor: default; }
+#entry-close { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); color: var(--dim); cursor: pointer; }
+.entry-dialog .composer-wrap { padding: 0; }
+.entry-dialog .composer { display: flex; flex-direction: column; align-items: stretch; padding: 0; border: 0; background: none; box-shadow: none; gap: 12px; }
+.entry-dialog .seg { order: 0; flex: none; }
+.entry-dialog .seg button { flex: 1; justify-content: center; min-height: 48px; padding: 10px; }
+.entry-dialog .composer input, .entry-dialog .composer textarea { flex: none !important; width: 100%; min-height: 48px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; font-size: 16px; background: var(--bg); }
+.entry-dialog #f-name { order: 1; }
+.entry-dialog #f-amt { order: 2; font-size: 26px; min-height: 64px; }
+.entry-dialog .amount-preview { order: 3; display: block; color: var(--dim); font-size: 13px; }
+.entry-dialog #f-note { order: 4; }
+.entry-dialog .debt-preview { order: 5; display: block; border: 1px solid #fbbf2433; background: #3b211144; padding: 12px; border-radius: 12px; color: var(--gold); line-height: 1.6; }
+.entry-dialog .dater { order: 6; justify-content: center; min-height: 48px; }
+.entry-dialog .dater input { min-height: 0; padding: 0; border: 0; }
+.entry-dialog .composer .go { order: 7; flex: none; width: 100%; margin: 0; min-height: 48px; font-size: 16px; }
+.entry-dialog .hint { display: none; }
+.entry-dialog .composer-error { margin-top: 12px; }
+.debt-section > .debt-badge-btn { margin-top: 8px; min-height: 44px; background: transparent; border-color: transparent; font-size: 12px; }
+.debt-section.collapsed > .debt-badge-btn { display: none; }
 
 .composer .amt {
   flex: 0 1 160px;
@@ -914,39 +956,6 @@ tbody tr.draft .handle {
   opacity: 0.3;
 }
 
-.row-menu {
-  position: fixed;
-  z-index: 40;
-  min-width: 130px;
-  padding: 4px;
-  background: #252525;
-  border: 1px solid #3d3d3d;
-  border-radius: 8px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-}
-
-.row-menu-item {
-  display: block;
-  width: 100%;
-  padding: 7px 10px;
-  border: none;
-  border-radius: 5px;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.row-menu-item:hover {
-  background: #333;
-}
-
-.row-menu-item.danger {
-  color: var(--red);
-}
-
 .undo-stack {
   position: fixed;
   left: 50%;
@@ -1209,6 +1218,7 @@ button.bal:hover b {
   color: var(--red);
   font-size: 13px;
 }
+.notice.success { color: var(--green); border-color: #24583a; background: #10291d; }
 
 /* ── Initial-balance dialog ──────────────── */
 .settings-dialog {
@@ -1271,7 +1281,9 @@ button.bal:hover b {
 
 /* ── Small screens ───────────────────────── */
 @media (max-width: 720px) {
-  body { padding-bottom: 120px; }
+  body { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+  #app > .notice { margin: 8px 12px; }
+  #app > .notice.success { position: fixed; bottom: calc(84px + env(safe-area-inset-bottom)); left: 12px; right: 12px; z-index: 26; margin: 0; box-shadow: 0 4px 20px #0006; }
 
   header {
     padding: 12px;
@@ -1289,31 +1301,10 @@ button.bal:hover b {
   }
 
   .wrap {
-    padding: 20px 12px 8px;
+    padding: 8px 12px;
   }
 
-  .composer-wrap {
-    padding: 4px 12px 0;
-  }
-
-  .composer { padding: 10px; gap: 10px; }
-  .seg { flex: 1 1 100%; }
-  .seg button { flex: 1; justify-content: center; }
-  .composer #f-name { flex: 1 1 55%; padding-left: 8px; border-left: 0; }
-  .composer #f-note { flex: 1 1 100%; border-left: 0; border-top: 1px solid var(--line); padding: 12px 8px 4px; }
-  .composer .dater { flex: 1; justify-content: center; }
-
-  .composer .amt {
-    flex: 1 1 35%;
-    padding-left: 12px;
-  }
-
-  .composer .go {
-    margin-left: 0;
-    flex: 1;
-  }
-
-  .hint { gap: 6px 10px; font-size: 10px; }
+  .hint { display: none; }
   .section { padding: 0 10px 10px; border-radius: 15px; }
   .sec-head { gap: 8px; flex-wrap: wrap; padding: 9px 0; }
   .sec-head .toggle { width: 15px; }
@@ -1323,38 +1314,93 @@ button.bal:hover b {
   .section-total { font-size: 12px; padding: 4px 8px; }
 
   .balance-bar {
+    position: static;
+    width: calc(100% - 24px);
+    margin: 0 12px 12px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px 0;
-    padding: 10px 8px;
-    bottom: 12px;
-    left: 12px;
-    right: 12px;
+    gap: 12px 0;
+    padding: 14px 8px;
     border-radius: 14px;
+    box-shadow: none;
   }
 
   .bal {
     padding: 0 8px;
-    gap: 8px;
-    grid-template-columns: 26px minmax(0, 1fr);
+    gap: 3px;
+    grid-template-columns: minmax(0, 1fr);
   }
+  .balance-label { display: block; color: var(--dim); font-size: 12px; }
+  .bal .balance-icon { display: none; }
+  #settings { min-height: 44px; }
 
   .bal:nth-child(2) { border-right: 0; }
   .balance-icon { width: 26px; height: 26px; }
   .balance-icon .glyph { width: 16px; height: 16px; }
 
   .bal b {
-    font-size: 16px;
+    font-size: clamp(13px, 3.9vw, 17px);
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
+  .mobile-actions { position: fixed; bottom: 0; left: 0; right: 0; z-index: 25; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); background: #080d0fee; border-top: 1px solid var(--line); backdrop-filter: blur(18px); }
+  .mobile-actions button { min-height: 48px; font-size: 15px; cursor: pointer; }
+  .debt-action { border: 1px solid #fbbf2455; border-radius: 13px; background: #3b211166; color: var(--gold); font: inherit; font-weight: 600; }
+  .mobile-actions button:disabled { opacity: .5; cursor: default; }
+  .entry-dialog { width: 100%; max-width: none; max-height: 100dvh; margin: auto 0 0; padding: 12px 20px calc(20px + env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; }
+  .month-nav button, #export { width: 44px; height: 44px; }
+  .month-nav { gap: 0; padding: 0; }
+  .month-nav .cur { min-width: 0; font-size: 16px; }
+  .header-inner { justify-content: space-between; gap: 8px; }
+  #export { position: static; flex-shrink: 0; }
+  .table-scroll { overflow: visible; }
+  table, thead, tbody { display: block; width: 100%; }
+  table { background: transparent; border: 0; overflow: visible; }
+  thead tr { display: flex; justify-content: flex-end; border-bottom: 1px solid var(--line); }
+  thead th { display: none; }
+  thead th.drag-col { display: block; width: auto; padding: 0; border: 0; }
+  .table-add { width: auto; min-width: 44px; height: 44px; gap: 6px; padding: 0 10px; }
+  .table-add::after { content: "Add"; font-size: 12px; }
+  .debt-section .table-add::after { content: "Update debt"; }
+  tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; gap: 4px 8px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  tbody tr:last-child { border-bottom: 0; }
+  tbody td { display: block; min-width: 0; padding: 0 !important; border: 0; }
+  tbody td:first-child { display: none; }
+  tbody td:nth-child(2) { grid-column: 1; grid-row: 1; }
+  tbody td:nth-child(3) { grid-column: 2; grid-row: 1; text-align: right; }
+  tbody td.date { grid-column: 1; grid-row: 2; color: var(--dim); font-size: 12px; }
+  tbody td.comment-cell { grid-column: 1 / 3; grid-row: 3; }
+  tbody td.row-act { grid-column: 3; grid-row: 1 / 4; display: flex; flex-direction: column; align-items: center; }
+  .row-act button, .row-act .row-discard { width: 44px; height: 44px; }
+  .mobile-editable .row-act { display: none; }
+  .mobile-editable { grid-template-columns: minmax(0, 1fr) auto; cursor: pointer; }
+  .mobile-editable .txt { cursor: inherit; }
+  .mobile-editable .date-btn, .mobile-editable .tag-debt-type { pointer-events: none; }
+  .mobile-editable .cell-date-input { display: none; }
+  .comment .txt:empty { display: none; }
+  .comment { min-height: 0; color: var(--dim); font-size: 12px; }
+  .amount { font-size: 13px; }
+  .cell-name { font-size: 14px; line-height: 1.45; }
+  .debt-section tbody td:nth-child(3) { grid-column: 2; grid-row: 2; }
+  .debt-section tbody td:nth-child(4) { grid-column: 2; grid-row: 1; text-align: right; }
+  .debt-section .tag-debt-type { padding: 4px 0; background: none; font-size: 11px; }
+  .debt-badges { margin-left: auto; }
+  .debt-badge-rem { font-size: 12px; padding: 6px 8px; }
+  .notes-section tbody td.date { grid-column: 2; grid-row: 1; }
+  .notes-section tbody td.comment-cell { grid-row: 2; }
+  .fixed-section tbody td.comment-cell { grid-row: 2; }
+  .sec-head { min-height: 48px; }
+
   .undo-stack {
-    bottom: 110px;
+    bottom: calc(88px + env(safe-area-inset-bottom));
   }
 }
 
 @media (max-width: 560px) {
   .month-nav .cur {
-    min-width: 125px;
-    font-size: 17px;
+    min-width: 0;
+    font-size: 15px;
   }
 }
 

@@ -1,11 +1,9 @@
-// Sheet interactions: inline cell editing, drag reorder, the row action menu,
+// Sheet interactions: inline cell editing, drag reorder, deletion,
 // blank draft rows, the CSV link and the initial-balance editor.
 //
 // `render.js` owns the sheet model and the totals; this module only mutates the
-// DOM and reports back through the callbacks `initEditing` receives. That keeps
-// the amount rules in one place: an existing amount is edited as full VND
-// ({ amount: 500000 }), while a new draft's amount is typed in the composer's
-// thousands scale (500 → 500,000 ₫).
+// DOM and reports back through the callbacks `initEditing` receives.
+// Amounts are typed in thousands (500 → 500,000 ₫), while PATCH sends full VND.
 import {
   ApiError,
   createDebtEntry,
@@ -27,10 +25,12 @@ import {
   setInitialBalance,
   setInitialDebt,
 } from "./api.js";
-import { fmtVND, monthISOBounds, parseK, prettyDate, todayIso } from "./format.js";
+import { editableK, fmtVND, monthISOBounds, parseEditedK, parseK, prettyDate, todayIso } from "./format.js";
 
 /** How long the "Deleted ✕ Undo" chip waits before the DELETE is sent. */
 const UNDO_MS = 5000;
+const mobile = matchMedia("(max-width: 720px)");
+const CAPTURE_KINDS = ["income", "expense", "debt"];
 
 const KIND_BY_TBODY = {
   "tb-income": "income",
@@ -52,7 +52,6 @@ const TBODY_BY_KIND = {
 
 let config = null;
 let activeYm = null;
-let openRowMenu = null;
 
 /** Editable context for a rendered row: `{ym, kind, id, name, amount, ...}`. */
 const rowData = new WeakMap();
@@ -72,8 +71,15 @@ export function initEditing(callbacks) {
   config = callbacks;
 
   for (const add of document.querySelectorAll("[data-add]")) {
-    add.addEventListener("click", () => addDraft(add.dataset.add));
+    add.addEventListener("click", () => {
+      if (CAPTURE_KINDS.includes(add.dataset.add) && mobile.matches) {
+        config.onOpenEntry(add.dataset.add);
+      } else addDraft(add.dataset.add);
+    });
   }
+  mobile.addEventListener("change", () => {
+    for (const row of document.querySelectorAll("tr.mobile-editable")) syncMobileEditing(row);
+  });
 
   const settingsButton = byId("settings");
   if (settingsButton !== null) settingsButton.addEventListener("click", openSettings);
@@ -109,26 +115,14 @@ export function initEditing(callbacks) {
 
   for (const tbody of document.querySelectorAll("tbody[id]")) wireSortable(tbody);
 
-  document.addEventListener("click", (event) => {
-    if (openRowMenu === null) return;
-    if (openRowMenu.menu.contains(event.target) || openRowMenu.anchor.contains(event.target)) {
-      return;
-    }
-    closeRowMenu();
-  });
-
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && openRowMenu !== null) {
-      closeRowMenu();
-      event.preventDefault();
-    }
-  });
-
   return {
+    deleteEntry(item) {
+      const row = document.querySelector(`tr[data-kind="${item.kind}"][data-id="${item.id}"]`);
+      if (row && rowData.get(row)?.ym === item.ym && !row.classList.contains("row-busy")) startDelete(row);
+    },
     /** Keeps the export link and drafts in step with the visible month. */
     setMonth(ym) {
       activeYm = ym;
-      closeRowMenu();
       discardDrafts();
 
       const exportLink = byId("export");
@@ -157,16 +151,50 @@ export function wireRow(row, item) {
     row.classList.add("preview-row");
   }
 
+  if (CAPTURE_KINDS.includes(item.kind)) {
+    row.classList.add("mobile-editable");
+    syncMobileEditing(row);
+    row.addEventListener("keydown", (event) => {
+      if (mobile.matches && event.target === row && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        row.click();
+      }
+    });
+    row.addEventListener("pointerdown", (event) => {
+      if (mobile.matches && !event.target.closest("button")) event.preventDefault();
+    }, true);
+    row.addEventListener("click", (event) => {
+      if (!mobile.matches || event.target.closest('[data-action="delete"]')) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!row.classList.contains("row-busy")) config.onOpenEntry(item.kind, { ...rowData.get(row) });
+    }, true);
+  }
+
   row.addEventListener("click", (event) => {
     const action = event.target.closest("[data-action]");
     if (action === null || !row.contains(action)) return;
 
     event.stopPropagation();
     if (action.dataset.action === "delete") startDelete(row);
-    else if (action.dataset.action === "menu") openMenu(row, action);
-    else if (action.dataset.action === "edit") focusField(row, "name");
     else if (action.dataset.action === "toggle-direction") void toggleDebtDirection(row, action);
   });
+}
+
+function syncMobileEditing(row) {
+  row.tabIndex = mobile.matches ? 0 : -1;
+  row.setAttribute("role", mobile.matches ? "button" : "row");
+  if (mobile.matches) {
+    const item = rowData.get(row);
+    row.setAttribute("aria-label", `Edit ${item.name}, ${fmtVND(item.amount)}`);
+  } else row.removeAttribute("aria-label");
+  for (const text of row.querySelectorAll(".txt[data-field]")) {
+    text.contentEditable = String(!mobile.matches);
+  }
+  const date = row.querySelector(".cell-date-input");
+  if (date) date.disabled = mobile.matches;
+  const direction = row.querySelector('[data-action="toggle-direction"]');
+  if (direction) direction.tabIndex = mobile.matches ? -1 : 0;
 }
 
 // ── Inline editing ────────────────────────────────────────────────────────
@@ -283,7 +311,10 @@ function prepareDateEditable(input, row) {
 function prepareEditable(text, row) {
   text.setAttribute("contenteditable", "true");
   text.setAttribute("spellcheck", "false");
-  if (text.dataset.field === "amount") text.setAttribute("inputmode", "decimal");
+  if (text.dataset.field === "amount") {
+    text.setAttribute("inputmode", "decimal");
+    text.setAttribute("aria-label", "Amount in thousands of dong");
+  }
 
   const cell = text.closest("td");
   if (cell !== null) {
@@ -318,7 +349,7 @@ function beginEdit(text, row) {
 
   const field = text.dataset.field;
   const original = displayValue(field, item[field]);
-  text.textContent = original;
+  text.textContent = field === "amount" ? editableK(item[field] ?? 0) : original;
   editState.set(text, { row, item, field, original, busy: false });
 }
 
@@ -386,12 +417,12 @@ async function commitEdit(text) {
   }
 }
 
-/** Amount cells edit as full VND; names cannot be blank; comments may be empty. */
+/** Amount cells edit in thousands; names cannot be blank; comments may be empty. */
 function parseField(field, text) {
   if (field === "amount") {
-    const value = parseVnd(text);
+    const value = parseEditedK(text);
     return value === null
-      ? { ok: false, message: "Amount must be a whole number of dong above 0." }
+      ? { ok: false, message: "Enter thousands above 0, with at most 3 decimal places." }
       : { ok: true, value };
   }
 
@@ -403,27 +434,10 @@ function parseField(field, text) {
   return { ok: true, value: text.trim() };
 }
 
-/** `"500,000 ₫"` / `"500000"` → `500000`; fractions, negatives and text are rejected. */
-function parseVnd(text) {
-  const cleaned = text.replace(/[\s,₫]/g, "");
-  if (!/^\d+$/.test(cleaned)) return null;
-
-  const value = Number(cleaned);
-  return Number.isSafeInteger(value) && value > 0 ? value : null;
-}
-
 function displayValue(field, value) {
   if (field === "amount") return fmtVND(value ?? 0);
   if (field === "date") return prettyDate(value);
   return value ?? "";
-}
-
-function focusField(row, field) {
-  const text = row.querySelector(`.txt[data-field="${field}"]`);
-  if (text === null) return;
-
-  text.focus();
-  selectAll(text);
 }
 
 function markSaved(text) {
@@ -434,16 +448,6 @@ function markSaved(text) {
   void cell.offsetWidth; // restart the animation
   cell.classList.add("just-saved");
   setTimeout(() => cell.classList.remove("just-saved"), 900);
-}
-
-function selectAll(node) {
-  const range = document.createRange();
-  range.selectNodeContents(node);
-  const selection = window.getSelection();
-  if (selection === null) return;
-
-  selection.removeAllRanges();
-  selection.addRange(range);
 }
 
 // ── Drag reorder ──────────────────────────────────────────────────────────
@@ -556,34 +560,7 @@ async function saveOrder(tbody) {
   }
 }
 
-// ── Row menu and optimistic delete ────────────────────────────────────────
-
-function openMenu(row, anchor) {
-  closeRowMenu();
-
-  const menu = el("div", "row-menu");
-  const remove = el("button", "row-menu-item danger", "Delete");
-  remove.type = "button";
-  remove.addEventListener("click", () => {
-    closeRowMenu();
-    startDelete(row);
-  });
-  menu.append(remove);
-  document.body.append(menu);
-
-  const rect = anchor.getBoundingClientRect();
-  const width = 130;
-  menu.style.left = `${Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8))}px`;
-  menu.style.top = `${Math.min(rect.bottom + 4, window.innerHeight - 48)}px`;
-  openRowMenu = { menu, anchor };
-}
-
-function closeRowMenu() {
-  if (openRowMenu === null) return;
-
-  openRowMenu.menu.remove();
-  openRowMenu = null;
-}
+// ── Optimistic delete ─────────────────────────────────────────────────────
 
 function startDelete(row) {
   const item = rowData.get(row);
@@ -721,7 +698,7 @@ function draftRow(kind, date) {
     const dirBtn = el("button", "tag-debt-type type-less");
     dirBtn.type = "button";
     dirBtn.dataset.action = "draft-toggle-direction";
-    dirBtn.textContent = "− Less";
+    dirBtn.textContent = "Repayment";
     dirBtn.title = "Click to toggle direction";
     dirTd.append(dirBtn);
     row.append(dirTd);
@@ -732,7 +709,7 @@ function draftRow(kind, date) {
     const debit = kind === "expense" || kind === "fixed_expense";
     const amount = el("span", `amount ${debit ? "debit" : "credit"}`);
     amount.append("−");
-    amount.append(editable("amount", "Amount (k ₫)"));
+    amount.append(editable("amount", "Amount"));
     amountCell.append(amount);
     row.append(amountCell);
   }
@@ -852,7 +829,7 @@ function draftRow(kind, date) {
         state.item.direction = state.item.direction === "add" ? "pay" : "add";
         const isAdd = state.item.direction === "add";
         action.className = `tag-debt-type ${isAdd ? "type-more" : "type-less"}`;
-        action.textContent = isAdd ? "+ More" : "− Less";
+        action.textContent = isAdd ? "Borrowed" : "Repayment";
         const amtSpan = row.querySelector(".amount");
         if (amtSpan !== null) {
           amtSpan.className = `amount ${isAdd ? "debit" : "credit"}`;
@@ -1047,7 +1024,7 @@ async function toggleDebtDirection(row, btn) {
 
     const isAdd = newDir === "add";
     btn.className = `tag-debt-type ${isAdd ? "type-more" : "type-less"}`;
-    btn.textContent = isAdd ? "+ More" : "− Less";
+    btn.textContent = isAdd ? "Borrowed" : "Repayment";
 
     const amtSpan = row.querySelector(".amount");
     if (amtSpan !== null) {

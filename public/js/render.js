@@ -216,6 +216,24 @@ export function getDebtInitial() {
   return sheet === null || !sheet.debt ? 0 : sheet.debt.initial;
 }
 
+export function getDebtRemaining() {
+  return sheet?.debt?.remaining ?? null;
+}
+
+/** Form edits replace only their row, keeping the sheet and scroll position. */
+export function updateEntry(ym, kind, id, fields) {
+  if (sheet === null || sheet.ym !== ym) return;
+  patchRowModel(ym, kind, id, fields);
+  const list = kind === "debt" ? sheet.debt.entries : sheet.entries;
+  const entry = list.find((item) => item.id === id && (kind === "debt" || item.kind === kind));
+  const previous = document.querySelector(`tr[data-kind="${kind}"][data-id="${id}"]`);
+  if (entry && previous) {
+    const row = kind === "debt" ? debtRow(entry, ym) : entryRow(entry, ym);
+    previous.replaceWith(row);
+    flash(row);
+  }
+}
+
 /** The ⚙ editor saved a new opening balance; repaint every derived number. */
 export function setInitial(value) {
   if (sheet === null) return;
@@ -323,7 +341,7 @@ function debtRow(entry, ym) {
   dirBtn.type = "button";
   dirBtn.dataset.action = "toggle-direction";
   dirBtn.title = "Click to toggle direction";
-  dirBtn.textContent = entry.direction === "add" ? "+ More" : "− Less";
+  dirBtn.textContent = entry.direction === "add" ? "Borrowed" : "Repayment";
   dirTd.append(dirBtn);
 
   tr.append(

@@ -62,6 +62,21 @@ export function parseK(input) {
   return k * 1000;
 }
 
+/** Existing amounts edit in thousands, preserving every whole dong. */
+export function editableK(amount) {
+  const digits = String(amount).padStart(4, "0");
+  return `${digits.slice(0, -3)}.${digits.slice(-3)}`.replace(/\.?0+$/, "");
+}
+
+/** Edited thousands allow three decimals to preserve existing whole-dong amounts. */
+export function parseEditedK(input) {
+  const text = String(input).trim();
+  if (!/^\d+(?:\.\d{1,3})?$/.test(text)) return null;
+  const [whole, fraction = ""] = text.split(".");
+  const amount = Number(whole + fraction.padEnd(3, "0"));
+  return Number.isSafeInteger(amount) && amount > 0 ? amount : null;
+}
+
 /** Today as a `YYYY-MM-DD` UTC day, matching the server's default entry date. */
 export function todayIso() {
   return new Date().toISOString().slice(0, 10);

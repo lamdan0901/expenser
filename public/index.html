@@ -62,35 +62,42 @@
 
       <p class="notice" id="notice" role="status" hidden></p>
 
-      <!-- Fast capture: Enter in any field saves to the top of the open sheet. -->
-      <div class="composer-wrap">
+      <!-- Fast capture: Enter in a single-line field saves to the top of the open sheet. -->
+      <div id="composer-home"><div class="composer-wrap">
         <form class="composer" id="composer" novalidate>
           <div class="seg" id="seg">
             <button class="on exp" type="button" data-kind="expense"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#expense" /></svg>Expense</button>
             <button type="button" data-kind="income"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#income" /></svg>Income</button>
           </div>
+          <div class="seg" id="debt-seg" hidden>
+            <button class="on inc" type="button" data-direction="pay">Repay debt</button>
+            <button type="button" data-direction="add">Increase debt</button>
+          </div>
           <input id="f-name" placeholder="What was it?" autocomplete="off" aria-label="Item name" />
           <input
             id="f-amt"
             class="amt"
-            placeholder="Amount (k ₫)"
+            placeholder="Amount"
             inputmode="numeric"
             autocomplete="off"
             aria-label="Amount in thousands of dong"
+            aria-describedby="f-conversion"
           />
-          <input id="f-note" placeholder="Comment (optional)" autocomplete="off" aria-label="Comment" />
+          <p id="f-conversion" class="amount-preview" aria-live="polite" hidden></p>
+          <textarea id="f-note" rows="1" placeholder="Comment" autocomplete="off" aria-label="Comment"></textarea>
+          <p id="f-debt-preview" class="debt-preview" aria-live="polite" hidden></p>
           <label class="dater" id="f-dwrap" title="Date — defaults to today">
             <svg class="glyph" aria-hidden="true"><use href="/icons.svg#calendar" /></svg><span id="f-dlbl">Today</span>
             <input type="date" id="f-date" aria-label="Entry date" />
           </label>
-          <button class="go" id="f-go" type="submit">Log it ↵</button>
+          <button class="go" id="f-go" type="submit">Save expense</button>
         </form>
         <p class="composer-error" id="f-error" role="alert" hidden></p>
         <div class="hint">
           <span><kbd>Esc</kbd> switch direction</span><span><kbd>Tab</kbd> navigate</span>
           <span><kbd>↵</kbd> log entry</span><span><kbd>N</kbd> new entry</span><span>Click date to change day</span>
         </div>
-      </div>
+      </div></div>
 
       <main class="wrap">
         <section class="section income-section collapsed" data-section="income">
@@ -191,7 +198,6 @@
               <span class="toggle"><svg class="glyph tri" aria-hidden="true"><use href="/icons.svg#chevron" /></svg></span>
               <span class="icon"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#coins" /></svg></span><h2>Debt</h2>
               <div class="debt-badges">
-                <button class="debt-badge-btn" id="debt-initial-btn" type="button" title="Set baseline initial debt">Initial: <b id="debt-initial">0 ₫</b></button>
                 <span class="debt-badge-rem" id="debt-remaining">Remaining: 0 ₫</span>
               </div>
             </div>
@@ -211,6 +217,7 @@
                 <tbody id="tb-debt"></tbody>
               </table>
             </div>
+            <button class="debt-badge-btn" id="debt-initial-btn" type="button" title="Set baseline initial debt" aria-label="Adjust starting debt">Adjust starting debt · <b id="debt-initial">0 ₫</b></button>
           </section>
 
           <section class="section notes-section" data-section="notes">
@@ -237,18 +244,26 @@
       </main>
 
       <div class="balance-bar" role="region" aria-label="Month balance summary">
-        <button class="bal" id="settings" type="button" title="Edit initial balance" aria-label="Initial balance"><span class="balance-icon"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#coins" /></svg></span><b id="bal-initial">—</b></button>
+        <button class="bal" id="settings" type="button" title="Edit initial balance" aria-label="Initial balance"><span class="balance-icon"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#coins" /></svg></span><span class="balance-label">Opening</span><b id="bal-initial">—</b></button>
         <div class="bal" title="Income" aria-label="Income">
           <span class="balance-icon green"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#arrow-up" /></svg></span>
-          <b class="green" id="bal-income">—</b>
+          <span class="balance-label">Income</span><b class="green" id="bal-income">—</b>
         </div>
         <div class="bal" title="Expense" aria-label="Expense">
           <span class="balance-icon red"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg></span>
-          <b class="red" id="bal-expense">—</b>
+          <span class="balance-label">Spent</span><b class="red" id="bal-expense">—</b>
         </div>
-        <div class="bal" title="Ending balance" aria-label="Ending balance"><span class="balance-icon gold"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#flag" /></svg></span><b class="gold" id="bal-ending">—</b></div>
+        <div class="bal" title="Ending balance" aria-label="Ending balance"><span class="balance-icon gold"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#flag" /></svg></span><span class="balance-label">Balance</span><b class="gold" id="bal-ending">—</b></div>
       </div>
+      <nav class="mobile-actions" aria-label="Quick actions">
+        <button class="go" id="add-entry" type="button" disabled>＋ Add entry</button>
+        <button class="debt-action" id="update-debt" type="button" disabled>Update debt</button>
+      </nav>
     </div>
+
+    <dialog class="entry-dialog" id="entry-dialog" aria-labelledby="entry-title">
+      <div class="entry-dialog-head"><h2 id="entry-title">Add entry</h2><button id="entry-delete" type="button" aria-label="Delete entry" title="Delete entry" hidden><svg class="glyph" aria-hidden="true"><use href="/icons.svg#trash" /></svg></button><button id="entry-close" type="button" aria-label="Close entry form">✕</button></div>
+    </dialog>
 
     <!-- ⚙: the opening balance can be corrected any time after verify. -->
     <dialog class="settings-dialog" id="settings-dialog">

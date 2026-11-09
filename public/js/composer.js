@@ -1,8 +1,8 @@
 // Fast capture composer: direction, name, amount (in whole thousands), comment
-// and date chip. Enter anywhere in the form POSTs the entry, then the caller
+// and date chip. Enter in a single-line field POSTs the entry, then the caller
 // prepends the saved row — the month is never refetched for a new entry.
-import { ApiError, createEntry } from "./api.js";
-import { monthISOBounds, parseK, prettyDate, todayIso } from "./format.js";
+import { ApiError, createDebtEntry, createEntry, patchDebtEntry, patchEntry } from "./api.js";
+import { editableK, fmtVND, monthISOBounds, parseEditedK, parseK, prettyDate, todayIso } from "./format.js";
 
 const app = byId("app");
 const form = byId("composer");
@@ -17,37 +17,110 @@ const dateLabel = byId("f-dlbl");
 const dateInput = byId("f-date");
 const saveButton = byId("f-go");
 const errorLine = byId("f-error");
+const dialog = byId("entry-dialog");
+const composerWrap = form.closest(".composer-wrap");
+const home = byId("composer-home");
+const mobile = matchMedia("(max-width: 720px)");
+const conversion = byId("f-conversion");
+const debtPreview = byId("f-debt-preview");
+const closeButton = byId("entry-close");
+const deleteButton = byId("entry-delete");
 
 let kind = "expense";
+let direction = "pay";
+let editing = null;
 let activeYm = null;
 let busy = false;
+let ready = false;
+let debtRemaining = () => null;
 
 /**
  * Wires the composer once and returns its small control surface. `onSaved`
  * receives `(entry, ym)` after a successful POST; `onSessionExpired` is called
  * on a 401 so the shell can show the passcode gate again.
  */
-export function renderComposer({ onSaved, onSessionExpired }) {
+export function renderComposer({ onSaved, onDebtSaved, onUpdated, onDelete, getDebtRemaining, onSessionExpired, onNotice }) {
+  let backdropPressed = false;
+  debtRemaining = getDebtRemaining;
   expenseButton.addEventListener("click", () => selectKind("expense"));
   incomeButton.addEventListener("click", () => selectKind("income"));
+  for (const button of byId("debt-seg").querySelectorAll("button")) {
+    button.addEventListener("click", () => {
+      direction = button.dataset.direction;
+      syncForm();
+    });
+  }
+  byId("add-entry").addEventListener("click", () => open("expense"));
+  byId("update-debt").addEventListener("click", () => open("debt"));
+  closeButton.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("pointerdown", (event) => {
+    // Capture before the tap can blur the input and hide the keyboard.
+    const keyboardHeight = navigator.virtualKeyboard?.boundingRect.height ?? 0;
+    // shortcut: viewport gaps estimate keyboard visibility; revisit for browsers that overlay without keyboard geometry.
+    const viewportGap = window.innerHeight - (window.visualViewport?.height ?? window.innerHeight);
+    backdropPressed = !busy && isBackdrop(event) && keyboardHeight === 0 && viewportGap < 120;
+  });
+  dialog.addEventListener("pointercancel", () => { backdropPressed = false; });
+  dialog.addEventListener("click", (event) => {
+    const dismiss = backdropPressed && !busy && isBackdrop(event);
+    backdropPressed = false;
+    if (dismiss) dialog.close();
+  });
+  deleteButton.addEventListener("click", () => {
+    if (!editing || busy) return;
+    const item = editing;
+    dialog.close();
+    onDelete(item);
+  });
+  dialog.addEventListener("cancel", (event) => { if (busy) event.preventDefault(); });
+  dialog.addEventListener("close", () => {
+    backdropPressed = false;
+    editing = null;
+    kind = "expense";
+    reset();
+    syncLayout();
+    syncForm();
+  });
+  mobile.addEventListener("change", syncLayout);
+  window.addEventListener("resize", resizeComment);
+  app.insertBefore(document.querySelector(".balance-bar"), home);
+  syncLayout();
 
   dateInput.addEventListener("change", syncDateLabel);
-  form.addEventListener("submit", (event) => void save(event));
+  form.addEventListener("submit", (event) => {
+    save(event).catch((error) => console.error("Entry save failed", error));
+  });
+  amountInput.addEventListener("input", syncPreview);
+  commentInput.addEventListener("input", resizeComment);
 
   for (const input of [nameInput, amountInput, commentInput]) {
     input.addEventListener("input", clearError);
   }
   dateInput.addEventListener("change", clearError);
 
-  document.addEventListener("keydown", onGlobalKey);
+  document.addEventListener("keydown", (event) => {
+    if (app.hidden || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (document.querySelector("dialog[open]") !== null) return;
+    if ((event.key === "n" || event.key === "N") && !isEditable(event.target) && mobile.matches) {
+      open("expense");
+      event.preventDefault();
+      return;
+    }
+    if (!mobile.matches) onGlobalKey(event);
+  });
 
   selectKind(kind, { focus: false });
   setDate(defaultDate(currentYm()));
 
   return {
     /** Constrains the chip to the sheet the user is now looking at. */
-    setMonth(ym) {
+    setMonth(ym, loaded = false) {
+      if (activeYm !== ym && dialog.open && !busy) dialog.close();
       activeYm = ym;
+      ready = loaded;
+      byId("add-entry").disabled = !ready;
+      byId("update-debt").disabled = !ready;
+      syncPreview();
       const { min, max } = monthISOBounds(ym);
       dateInput.min = min;
       dateInput.max = max;
@@ -59,9 +132,40 @@ export function renderComposer({ onSaved, onSessionExpired }) {
       }
     },
     focusName() {
-      nameInput.focus();
+      if (!mobile.matches) nameInput.focus();
     },
+    open,
+    close() { dialog.close(); },
   };
+
+  function open(nextKind, item = null) {
+    if (!ready || busy) return;
+    editing = item;
+    kind = nextKind;
+    direction = item?.direction ?? "pay";
+    nameInput.value = item?.name ?? "";
+    amountInput.value = item?.amount == null ? "" : editableK(item.amount);
+    commentInput.value = item?.comment ?? "";
+    setDate(item?.date ?? defaultDate(activeYm));
+    clearError();
+    syncForm();
+    dialog.append(composerWrap);
+    dialog.showModal();
+    resizeComment();
+    nameInput.focus();
+  }
+
+  function syncLayout() {
+    if (dialog.open) return;
+    (mobile.matches ? dialog : home).append(composerWrap);
+    resizeComment();
+  }
+
+  function isBackdrop(event) {
+    if (event.target !== dialog) return false;
+    const rect = dialog.getBoundingClientRect();
+    return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
+  }
 
   async function save(event) {
     event.preventDefault();
@@ -69,7 +173,7 @@ export function renderComposer({ onSaved, onSessionExpired }) {
 
     clearError();
 
-    if (activeYm === null) {
+    if (!ready || activeYm === null) {
       showError("The month is still loading. Try again.");
       return;
     }
@@ -83,9 +187,9 @@ export function renderComposer({ onSaved, onSessionExpired }) {
 
     // `parseK` validates the typed thousands and gives the full-VND value the
     // row displays; the entry route itself accepts the k-scale number.
-    const amount = parseK(amountInput.value);
+    const amount = editing ? parseEditedK(amountInput.value) : parseK(amountInput.value);
     if (amount === null) {
-      showError("Enter the amount in whole thousands, above 0.");
+      showError(editing ? "Enter thousands above 0, with at most 3 decimal places." : "Enter the amount in whole thousands, above 0.");
       amountInput.focus();
       return;
     }
@@ -99,19 +203,34 @@ export function renderComposer({ onSaved, onSessionExpired }) {
     }
 
     const comment = commentInput.value.trim();
+    const ym = activeYm;
+    const savedKind = kind;
+    const original = editing;
+    const fields = { name, amount, date, comment };
+    if (savedKind === "debt") fields.direction = direction;
 
     setBusy(true);
     try {
-      const saved = await createEntry(activeYm, {
-        kind,
-        name,
-        amount: amount / 1000,
-        date,
-        comment,
-      });
-      onSaved({ id: saved.id, kind, name, amount, date, comment }, activeYm);
-      reset();
-      nameInput.focus();
+      if (original) {
+        if (savedKind === "debt") await patchDebtEntry(original.id, fields);
+        else await patchEntry(original.id, fields);
+        onUpdated(ym, savedKind, original.id, fields);
+      } else {
+        const payload = { ...fields, amount: amount / 1000 };
+        if (savedKind === "debt") {
+          const saved = await createDebtEntry(ym, payload);
+          onDebtSaved({ ...fields, id: saved.id }, ym);
+        } else {
+          const saved = await createEntry(ym, { ...payload, kind: savedKind });
+          onSaved({ ...fields, id: saved.id, kind: savedKind }, ym);
+        }
+      }
+      onNotice(original ? "Entry updated." : savedKind === "debt" ? "Debt updated." : `${savedKind === "income" ? "Income" : "Expense"} saved.`, true);
+      if (dialog.open) dialog.close();
+      else {
+        reset();
+        nameInput.focus();
+      }
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         onSessionExpired();
@@ -127,25 +246,69 @@ export function renderComposer({ onSaved, onSessionExpired }) {
     nameInput.value = "";
     amountInput.value = "";
     commentInput.value = "";
-    setDate(defaultDate(activeYm));
+    resizeComment();
+    setDate(defaultDate(activeYm ?? currentYm()));
+    syncPreview();
     clearError();
   }
 }
 
 // ── Direction ─────────────────────────────────────────────────────────────
 
+function resizeComment() {
+  commentInput.style.height = "auto";
+  if (commentInput.offsetHeight === 0) return;
+  commentInput.style.height = `${commentInput.scrollHeight + commentInput.offsetHeight - commentInput.clientHeight}px`;
+}
+
 function selectKind(next, { focus = true } = {}) {
+  if (busy || (editing && editing.kind !== "debt")) return;
   kind = next;
 
-  for (const button of [expenseButton, incomeButton]) {
-    const on = button.dataset.kind === kind;
-    button.classList.toggle("on", on);
-    button.classList.toggle("exp", on && kind === "expense");
-    button.classList.toggle("inc", on && kind === "income");
-    button.setAttribute("aria-pressed", String(on));
-  }
-
+  syncForm();
   if (focus) nameInput.focus();
+}
+
+function syncForm() {
+  const debt = kind === "debt";
+  byId("seg").hidden = debt;
+  byId("debt-seg").hidden = !debt;
+  byId("entry-title").textContent = editing ? "Edit entry" : debt ? "Update debt" : "Add entry";
+  for (const button of [expenseButton, incomeButton]) {
+    const selected = button.dataset.kind === kind;
+    button.classList.toggle("on", selected);
+    button.classList.toggle("exp", selected && kind === "expense");
+    button.classList.toggle("inc", selected && kind === "income");
+    button.setAttribute("aria-pressed", String(selected));
+    button.disabled = Boolean(editing) || busy;
+  }
+  for (const button of byId("debt-seg").querySelectorAll("button")) {
+    const selected = button.dataset.direction === direction;
+    button.classList.toggle("on", selected);
+    button.classList.toggle("inc", selected && direction === "pay");
+    button.classList.toggle("exp", selected && direction === "add");
+    button.setAttribute("aria-pressed", String(selected));
+  }
+  deleteButton.hidden = !editing;
+  amountInput.inputMode = editing ? "decimal" : "numeric";
+  saveButton.textContent = editing ? "Save changes" : debt ? (direction === "pay" ? "Save repayment" : "Save borrowed amount") : `Save ${kind}`;
+  syncPreview();
+}
+
+function syncPreview() {
+  const amount = editing ? parseEditedK(amountInput.value) : parseK(amountInput.value);
+  conversion.hidden = amount === null;
+  conversion.textContent = amount === null ? "" : `${amountInput.value.trim()} k = ${fmtVND(amount)}`;
+  debtPreview.hidden = kind !== "debt";
+  if (kind !== "debt") return;
+  const remaining = debtRemaining();
+  if (remaining === null) {
+    debtPreview.textContent = "Load the month to see remaining debt.";
+    return;
+  }
+  const before = remaining - (editing ? (editing.direction === "add" ? editing.amount : -editing.amount) : 0);
+  const after = before + (direction === "add" ? amount : -amount);
+  debtPreview.textContent = amount === null ? `Remaining debt: ${fmtVND(remaining)}` : `Remaining debt: ${fmtVND(remaining)} → ${fmtVND(after)}`;
 }
 
 function onGlobalKey(event) {
@@ -220,7 +383,8 @@ function errorMessage(error) {
       case "invalid_name":
         return "Add a name first.";
       case "invalid_amount":
-        return "Amount must be a whole number of thousands.";
+        return editing ? "Enter thousands above 0, with at most 3 decimal places." : "Amount must be a whole number of thousands.";
+      case "invalid_date":
       case "date_out_of_month":
         return "Pick a day inside the open month.";
     }
@@ -241,8 +405,11 @@ function clearError() {
 
 function setBusy(value) {
   busy = value;
-  saveButton.disabled = value;
+  for (const control of form.elements) control.disabled = value;
+  closeButton.disabled = value;
+  deleteButton.disabled = value;
   form.classList.toggle("busy", value);
+  syncForm();
 }
 
 function currentYm() {

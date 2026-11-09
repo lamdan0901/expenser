@@ -23,6 +23,7 @@ import {
   addFixedRow,
   forgetRow,
   getDebtInitial,
+  getDebtRemaining,
   getInitial,
   markRowDeleting,
   patchRowModel,
@@ -30,6 +31,7 @@ import {
   restoreRow,
   setDebtInitial,
   setInitial,
+  updateEntry,
 } from "./render.js";
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -50,6 +52,7 @@ const prevMonth = byId("prev-month");
 const nextMonth = byId("next-month");
 const todayChip = byId("today");
 const notice = byId("notice");
+let noticeTimer;
 
 /** Month currently being shown, even while its fetch is in flight. */
 let activeYm = null;
@@ -60,10 +63,16 @@ let started = false;
 
 const composer = renderComposer({
   onSaved: addEntry,
+  onDebtSaved: addDebtRow,
+  onUpdated: updateEntry,
+  onDelete: (item) => editing.deleteEntry(item),
+  getDebtRemaining,
+  onNotice: showNotice,
   onSessionExpired: () => showGate("Session expired — enter the passcode again."),
 });
 
 const editing = initEditing({
+  onOpenEntry: (kind, item) => composer.open(kind, item),
   getInitial,
   getDebtInitial,
   onEntryCreated: addEntry,
@@ -101,6 +110,7 @@ async function boot() {
 }
 
 function showGate(message = "") {
+  composer.close();
   gate.hidden = false;
   setup.hidden = true;
   app.hidden = true;
@@ -285,9 +295,9 @@ async function loadMonth(ym) {
   try {
     const view = await getMonth(ym);
     if (seq !== loadSeq) return;
-    composer.setMonth(view.ym);
     editing.setMonth(view.ym);
     renderMonth(view);
+    composer.setMonth(view.ym, true);
   } catch (error) {
     if (seq !== loadSeq) return;
 
@@ -312,9 +322,12 @@ function shake(node) {
   node.classList.add("shake");
 }
 
-function showNotice(message) {
+function showNotice(message, success = false) {
+  clearTimeout(noticeTimer);
+  notice.classList.toggle("success", success);
   notice.textContent = message;
   notice.hidden = false;
+  if (success) noticeTimer = setTimeout(hideNotice, 3000);
 }
 
 function hideNotice() {
