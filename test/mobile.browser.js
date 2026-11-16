@@ -21,6 +21,48 @@ export async function checkMobileCapture() {
     const event = type === "click" ? MouseEvent : PointerEvent;
     dialog.dispatchEvent(new event(type, { bubbles: true, clientX: rect.left + 1, clientY: rect.top + (inside ? 1 : -1) }));
   };
+  const checkKeyboard = async () => {
+    const viewport = window.visualViewport;
+    const originals = ["height", "offsetTop"].map((key) => [key, Object.getOwnPropertyDescriptor(viewport, key)]);
+    const dialog = byId("entry-dialog");
+    const comment = byId("f-note").value;
+    const checkVisible = () => {
+      const rect = dialog.getBoundingClientRect();
+      const save = byId("f-go").getBoundingClientRect();
+      assert(rect.top >= viewport.offsetTop - 1 && rect.bottom <= viewport.offsetTop + viewport.height + 1, "Modal fits above keyboard after resize or pan");
+      assert(save.top >= rect.top && save.bottom <= rect.bottom, "Save stays visible above keyboard");
+      assert(document.elementFromPoint(save.left + save.width / 2, save.top + save.height / 2) === byId("f-go"), "Save remains tappable");
+    };
+    try {
+      fill("f-note", Array(20).fill("Long comment").join("\n"));
+      for (const [height, offsetTop, event] of [
+        [Math.max(180, innerHeight - 300), 0, "resize"],
+        [Math.max(180, innerHeight - 300), 40, "scroll"],
+        [Math.max(160, innerHeight - 400), 20, "resize"],
+      ]) {
+        Object.defineProperty(viewport, "height", { configurable: true, value: height });
+        Object.defineProperty(viewport, "offsetTop", { configurable: true, value: offsetTop });
+        viewport.dispatchEvent(new Event(event));
+        await settle();
+        assert(dialog.scrollHeight > dialog.clientHeight, "Tall form scrolls in reduced viewport");
+        dialog.scrollTop = 0;
+        checkVisible();
+        dialog.scrollTop = dialog.scrollHeight;
+        checkVisible();
+      }
+    } finally {
+      for (const [key, descriptor] of originals) {
+        if (descriptor) Object.defineProperty(viewport, key, descriptor);
+        else delete viewport[key];
+      }
+      viewport.dispatchEvent(new Event("resize"));
+      fill("f-note", comment);
+      dialog.scrollTop = 0;
+      await settle();
+    }
+    const rect = dialog.getBoundingClientRect();
+    assert(Math.abs(rect.bottom - (viewport.offsetTop + viewport.height)) <= 1, "Modal returns to viewport bottom when keyboard closes");
+  };
   const calls = [];
   const collapsed = [...document.querySelectorAll(".section.collapsed")];
   let failNext = false;
@@ -46,6 +88,7 @@ export async function checkMobileCapture() {
     });
 
     document.querySelector('tr[data-id="900001"]').click();
+    await checkKeyboard();
     backdropEvent("pointerdown", true);
     backdropEvent("click", true);
     assert(byId("entry-dialog").open, "Tapping modal padding keeps it open");
@@ -73,6 +116,7 @@ export async function checkMobileCapture() {
     byId("add-entry").click();
     assert(byId("entry-dialog").open && document.activeElement === byId("f-name"), "Add focuses title first");
     assert(byId("entry-delete").hidden, "New entries have no Delete button");
+    await checkKeyboard();
     const comment = byId("f-note");
     assert(comment.tagName === "TEXTAREA" && comment.getBoundingClientRect().height > 0, "Comment is always visible");
     const commentHeight = comment.offsetHeight;
@@ -166,7 +210,7 @@ export async function checkMobileCapture() {
       const rect = button.getBoundingClientRect();
       assert(rect.width >= 44 && rect.height >= 44, "Primary controls have 44px touch targets");
     }
-    return "Passed: backdrop dismissal, keyboard guard, expense, income, repayment, borrowing, debt edit preview, exact dong edit, validation, failure/retry, duplicate submit, delete/undo, overflow, touch targets";
+    return "Passed: keyboard viewport resize/pan/restore, sticky Save in add/edit, backdrop dismissal, keyboard guard, expense, income, repayment, borrowing, debt edit preview, exact dong edit, validation, failure/retry, duplicate submit, delete/undo, overflow, touch targets";
   } finally {
     window.fetch = originalFetch;
     await close();

@@ -83,6 +83,9 @@ export function renderComposer({ onSaved, onDebtSaved, onUpdated, onDelete, getD
   });
   mobile.addEventListener("change", syncLayout);
   window.addEventListener("resize", resizeComment);
+  window.addEventListener("resize", syncDialogViewport);
+  window.visualViewport?.addEventListener("resize", syncDialogViewport);
+  window.visualViewport?.addEventListener("scroll", syncDialogViewport);
   app.insertBefore(document.querySelector(".balance-bar"), home);
   syncLayout();
 
@@ -151,14 +154,30 @@ export function renderComposer({ onSaved, onDebtSaved, onUpdated, onDelete, getD
     syncForm();
     dialog.append(composerWrap);
     dialog.showModal();
+    syncDialogViewport();
     resizeComment();
     nameInput.focus();
   }
 
   function syncLayout() {
+    syncDialogViewport();
     if (dialog.open) return;
     (mobile.matches ? dialog : home).append(composerWrap);
     resizeComment();
+  }
+
+  function syncDialogViewport() {
+    if (!mobile.matches || !dialog.open) {
+      dialog.style.removeProperty("--entry-viewport-height");
+      dialog.style.removeProperty("--entry-viewport-bottom");
+      return;
+    }
+    const viewport = window.visualViewport;
+    const height = viewport?.height ?? window.innerHeight;
+    // Account for browser panning as well as the space taken by the keyboard.
+    const bottom = Math.max(0, window.innerHeight - height - (viewport?.offsetTop ?? 0));
+    dialog.style.setProperty("--entry-viewport-height", `${height}px`);
+    dialog.style.setProperty("--entry-viewport-bottom", `${bottom}px`);
   }
 
   function isBackdrop(event) {
