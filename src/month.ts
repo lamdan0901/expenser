@@ -7,7 +7,7 @@
 // from stored snapshot rows. `materializeMonth` copies those templates into
 // `fixed_rows` exactly once; afterwards the snapshot is what the month shows,
 // so later template edits cannot rewrite history.
-import { isYm } from "./month-utils";
+import { isYm, prevYm } from "./month-utils";
 import { INITIAL_BALANCE_KEY, openSettings, type Settings } from "./setup";
 import { listTemplates, type Template, type TemplateKind } from "./templates";
 import { getDebtView, type DebtView } from "./debt";
@@ -41,6 +41,8 @@ export interface MonthView {
   ym: string;
   materialized: boolean;
   initial: number;
+  fixedInitial: number;
+  prevRemaining: number | null;
   fixed: FixedItem[];
   entries: Entry[];
   summary: { income: number; expense: number; ending: number };
@@ -49,6 +51,11 @@ export interface MonthView {
 
 interface MonthRow {
   materialized_at: string | null;
+}
+
+interface PriorMonthNetRow {
+  ym: string;
+  net: number;
 }
 
 /**
@@ -83,15 +90,18 @@ export async function materializeMonth(env: Env, ym: string): Promise<void> {
  * `months` row, copies templates, or touches settings.
  */
 export async function getMonth(env: Env, ym: string): Promise<MonthView> {
-  const [month, settings] = await Promise.all([
+  const [month, settings, priorMonths] = await Promise.all([
     env.DB.prepare("SELECT materialized_at FROM months WHERE ym = ?")
       .bind(ym)
       .first<MonthRow>(),
     openSettings(env),
+    listPriorMonthNets(env, ym),
   ]);
 
   const materialized = month !== null && month.materialized_at !== null;
-  const initial = readInitial(settings);
+  const fixedInitial = readInitial(settings);
+  const prevRemaining = computePrevRemaining(ym, fixedInitial, priorMonths);
+  const initial = fixedInitial + (prevRemaining ?? 0);
 
   const fixed = materialized
     ? await listFixedRows(env, ym)
@@ -103,6 +113,8 @@ export async function getMonth(env: Env, ym: string): Promise<MonthView> {
     ym,
     materialized,
     initial,
+    fixedInitial,
+    prevRemaining,
     fixed,
     entries,
     summary: summarize(fixed, entries, initial),
@@ -186,4 +198,55 @@ function readInitial(settings: Settings): number {
 
   const value = Number(raw);
   return Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+
+/** Net (income - expense) for each materialized month before `ym`, newest first. */
+async function listPriorMonthNets(env: Env, ym: string): Promise<PriorMonthNetRow[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT m.ym,
+            COALESCE(f.net, 0) + COALESCE(e.net, 0) AS net
+       FROM months m
+       LEFT JOIN (
+         SELECT ym, SUM(CASE WHEN kind = 'fixed_income' THEN amount ELSE -amount END) AS net
+           FROM fixed_rows
+          WHERE ym < ? AND deleted = 0
+          GROUP BY ym
+       ) f ON f.ym = m.ym
+       LEFT JOIN (
+         SELECT ym, SUM(CASE WHEN kind = 'income' THEN amount WHEN kind = 'expense' THEN -amount ELSE 0 END) AS net
+           FROM entries
+          WHERE ym < ? AND deleted = 0 AND amount IS NOT NULL
+          GROUP BY ym
+       ) e ON e.ym = m.ym
+      WHERE m.ym < ? AND m.materialized_at IS NOT NULL
+      ORDER BY m.ym DESC`,
+  )
+    .bind(ym, ym, ym)
+    .all<PriorMonthNetRow>();
+
+  return results;
+}
+
+/**
+ * Computes the immediately preceding month's ending balance by walking backwards
+ * through contiguous materialized months. Returns `null` when the previous
+ * month is not materialized so callers can ignore it.
+ */
+function computePrevRemaining(
+  ym: string,
+  fixedInitial: number,
+  priorMonths: PriorMonthNetRow[],
+): number | null {
+  let remaining = 0;
+  let hasPrev = false;
+  let cursor = prevYm(ym);
+
+  for (const row of priorMonths) {
+    if (cursor === null || row.ym !== cursor) break;
+    hasPrev = true;
+    remaining += fixedInitial + row.net;
+    cursor = prevYm(cursor);
+  }
+
+  return hasPrev ? remaining : null;
 }

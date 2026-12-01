@@ -244,7 +244,7 @@
       </main>
 
       <div class="balance-bar" role="region" aria-label="Month balance summary">
-        <button class="bal" id="settings" type="button" title="Edit initial balance" aria-label="Initial balance"><span class="balance-icon"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#coins" /></svg></span><span class="balance-label">Opening</span><b id="bal-initial">—</b></button>
+        <button class="bal" id="settings" type="button" title="Edit fixed initial balance" aria-label="Initial balance"><span class="balance-icon"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#coins" /></svg></span><span class="balance-label">Opening</span><b id="bal-initial">—</b></button>
         <div class="bal" title="Income" aria-label="Income">
           <span class="balance-icon green"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#arrow-up" /></svg></span>
           <span class="balance-label">Income</span><b class="green" id="bal-income">—</b>
@@ -269,13 +269,13 @@
       <div class="entry-dialog-head"><h2 id="entry-title">Add entry</h2><button id="entry-delete" type="button" aria-label="Delete entry" title="Delete entry" hidden><svg class="glyph" aria-hidden="true"><use href="/icons.svg#trash" /></svg></button><button id="entry-close" type="button" aria-label="Close entry form">✕</button></div>
     </dialog>
 
-    <!-- ⚙: the opening balance can be corrected any time after verify. -->
+    <!-- ⚙: the fixed initial balance can be corrected any time after verify. -->
     <dialog class="settings-dialog" id="settings-dialog">
       <form id="settings-form" novalidate>
-        <h2>Initial balance</h2>
-        <p class="dialog-sub">Current: <b id="settings-current">—</b></p>
+        <h2>Fixed initial balance</h2>
+        <p class="dialog-sub">Current fixed: <b id="settings-current">—</b><span id="settings-prev-wrap" hidden> · Prev month: <b id="settings-prev">—</b></span></p>
         <label class="field">
-          <span>New balance (k ₫)</span>
+          <span>New fixed amount (k ₫)</span>
           <input id="settings-k" inputmode="numeric" autocomplete="off" placeholder="0" />
         </label>
         <p class="error" id="settings-error" role="alert"></p>

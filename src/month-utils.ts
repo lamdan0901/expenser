@@ -37,6 +37,16 @@ export function currentYm(now: Date): string {
   return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+/** The calendar month immediately before `ym` (`YYYY-MM`), or `null` at `0000-01`. */
+export function prevYm(ym: string): string | null {
+  const [year, month] = ym.split("-").map(Number);
+  if (month > 1) {
+    return `${String(year).padStart(4, "0")}-${String(month - 1).padStart(2, "0")}`;
+  }
+  if (year === 0) return null;
+  return `${String(year - 1).padStart(4, "0")}-12`;
+}
+
 /**
  * Converts an amount entered in whole thousands (k) to dong, or `null` when the
  * input is not a positive whole number below 1e9 — the app's range for a single

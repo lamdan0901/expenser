@@ -4,6 +4,7 @@ import {
   isYm,
   kIntoVnd,
   nextTopPosition,
+  prevYm,
   ymBounds,
 } from "../src/month-utils";
 
@@ -81,5 +82,20 @@ describe("nextTopPosition", () => {
 
   it("places the next row above the highest existing position", () => {
     expect(nextTopPosition([{ position: 1 }, { position: 5 }, { position: 3 }])).toBe(6);
+  });
+});
+
+describe("prevYm", () => {
+  it("steps back one month within the same year", () => {
+    expect(prevYm("2026-11")).toBe("2026-10");
+    expect(prevYm("2026-02")).toBe("2026-01");
+  });
+
+  it("rolls across year boundaries", () => {
+    expect(prevYm("2026-01")).toBe("2025-12");
+  });
+
+  it("returns null at the minimum year-month", () => {
+    expect(prevYm("0000-01")).toBeNull();
   });
 });

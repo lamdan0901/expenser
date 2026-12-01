@@ -144,6 +144,22 @@ describe("GET /api/summary/:ym", () => {
     });
   });
 
+  it("includes previous materialized month remaining balance in initial and ending", async () => {
+    await seedPinnedMonth();
+
+    // 2026-11 ended at 20,460,000; 2026-12 starts at fixed 20,000,000 + 20,460,000.
+    // Virtual fixed rows in 2026-12: +500,000 - 670,000 = -170,000.
+    const response = await getSummary("2026-12");
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      initial: 40_460_000,
+      income: 500_000,
+      expense: 670_000,
+      ending: 40_290_000,
+    });
+  });
+
   it("requires auth", async () => {
     const response = await SELF.fetch(`https://example.com/api/summary/${YM}`);
 

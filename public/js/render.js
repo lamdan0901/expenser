@@ -301,22 +301,25 @@ export function updateEntry(ym, kind, id, fields) {
   }
 }
 
-/** The ⚙ editor saved a new opening balance; repaint every derived number. */
-export function setInitial(value) {
-  if (sheet === null) return;
-
-  sheet.initial = value;
-  paintTotals();
-}
-
-/** The opening balance the ⚙ editor opens with. */
+/** The opening balance displayed for the month. */
 export function getInitial() {
   return sheet === null ? 0 : sheet.initial;
+}
+
+/** The fixed initial balance the ⚙ editor opens with. */
+export function getFixedInitial() {
+  return sheet === null ? 0 : (sheet.fixedInitial ?? sheet.initial);
+}
+
+/** Previous month's remaining balance carried into this month, or null. */
+export function getPrevRemaining() {
+  return sheet === null ? null : (sheet.prevRemaining ?? null);
 }
 
 /** Paints the four balance-bar cells; `initial` is top-level on the view. */
 function renderBalance(summary, initial) {
   balInitial.textContent = fmtVND(initial);
+  balInitial.classList.toggle("red", initial < 0);
   balIncome.textContent = fmtVND(summary.income);
   balExpense.textContent = expenseSum(summary.expense);
   balEnding.textContent = fmtVND(summary.ending);

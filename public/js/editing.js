@@ -1102,12 +1102,25 @@ function openSettings() {
   const dialog = byId("settings-dialog");
   if (dialog === null) return;
 
-  const initial = config.getInitial();
-  byId("settings-current").textContent = fmtVND(initial);
+  const fixedInitial = config.getFixedInitial ? config.getFixedInitial() : config.getInitial();
+  const prevRemaining = config.getPrevRemaining ? config.getPrevRemaining() : null;
+  byId("settings-current").textContent = fmtVND(fixedInitial);
+
+  const prevWrap = byId("settings-prev-wrap");
+  const prevValue = byId("settings-prev");
+  if (prevWrap !== null && prevValue !== null) {
+    if (prevRemaining !== null) {
+      prevValue.textContent = fmtVND(prevRemaining);
+      prevWrap.hidden = false;
+    } else {
+      prevWrap.hidden = true;
+    }
+  }
+
   byId("settings-error").textContent = "";
 
   const input = byId("settings-k");
-  input.value = initial > 0 && initial % 1000 === 0 ? String(initial / 1000) : "";
+  input.value = fixedInitial > 0 && fixedInitial % 1000 === 0 ? String(fixedInitial / 1000) : "";
 
   if (!dialog.open) dialog.showModal();
   input.focus();
@@ -1132,8 +1145,8 @@ async function saveSettings(event) {
 
   try {
     await setInitialBalance(value);
-    config.onInitialSaved(value);
     byId("settings-dialog").close();
+    config.onRefresh();
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       byId("settings-dialog").close();

@@ -25,13 +25,14 @@ import {
   forgetRow,
   getDebtInitial,
   getDebtRemaining,
+  getFixedInitial,
   getInitial,
+  getPrevRemaining,
   markRowDeleting,
   patchRowModel,
   renderMonth,
   restoreRow,
   setDebtInitial,
-  setInitial,
   updateEntry,
 } from "./render.js";
 
@@ -75,6 +76,8 @@ const composer = renderComposer({
 const editing = initEditing({
   onOpenEntry: (kind, item) => composer.open(kind, item),
   getInitial,
+  getFixedInitial,
+  getPrevRemaining,
   getDebtInitial,
   onEntryCreated: addEntry,
   onFixedCreated: addFixedRow,
@@ -83,7 +86,6 @@ const editing = initEditing({
   onRowDeleting: markRowDeleting,
   onRowRestored: restoreRow,
   onRowForgotten: forgetRow,
-  onInitialSaved: setInitial,
   onDebtInitialSaved: setDebtInitial,
   onRefresh: () => {
     if (activeYm !== null) void loadMonth(activeYm);

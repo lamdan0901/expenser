@@ -62,6 +62,8 @@ describe("GET /api/month/:ym", () => {
       ym: "2026-11",
       materialized: false,
       initial: 0,
+      fixedInitial: 0,
+      prevRemaining: null,
       fixed: [
         {
           id: -created.id,
@@ -247,5 +249,109 @@ describe("month view balance", () => {
       expense: 840_000,
       ending: 20_460_000,
     });
+  });
+});
+
+describe("previous month remaining balance rollover", () => {
+  function createEntry(ym: string, body: unknown): Promise<Response> {
+    return authedFetch(`/api/month/${ym}/entry`, { method: "POST", body: JSON.stringify(body) });
+  }
+
+  it("adds previous materialized month ending balance to the fixed amount", async () => {
+    await putInitial(10_000_000);
+    await createTemplate({ kind: "fixed_income", name: "Salary", amount: 500 });
+    await createEntry("2026-11", {
+      kind: "expense",
+      name: "Rent",
+      amount: 3_000,
+      date: "2026-11-05",
+    });
+
+    const nov = await getMonth(env, "2026-11");
+    // 2026-10 is not materialized, so 2026-11 starts with fixedInitial only.
+    expect(nov.fixedInitial).toBe(10_000_000);
+    expect(nov.prevRemaining).toBeNull();
+    expect(nov.initial).toBe(10_000_000);
+    expect(nov.summary.ending).toBe(7_500_000);
+
+    // 2026-12 (unmaterialized preview) gets fixedInitial (10M) + Nov remaining (7.5M) = 17.5M.
+    const dec = await getMonth(env, "2026-12");
+    expect(dec.fixedInitial).toBe(10_000_000);
+    expect(dec.prevRemaining).toBe(7_500_000);
+    expect(dec.initial).toBe(17_500_000);
+    expect(dec.summary.ending).toBe(18_000_000);
+  });
+
+  it("chains across multiple materialized months and year boundaries", async () => {
+    await putInitial(5_000_000);
+
+    // 2026-11: initial 5M, +2M -1M -> ending 6M
+    await createEntry("2026-11", { kind: "income", name: "Pay", amount: 2_000, date: "2026-11-02" });
+    await createEntry("2026-11", { kind: "expense", name: "Food", amount: 1_000, date: "2026-11-03" });
+
+    // 2026-12: initial 5M + 6M = 11M, -4M -> ending 7M
+    await createEntry("2026-12", { kind: "expense", name: "Trip", amount: 4_000, date: "2026-12-10" });
+
+    // 2027-01: initial 5M + 7M = 12M
+    const jan = await getMonth(env, "2027-01");
+    expect(jan.prevRemaining).toBe(7_000_000);
+    expect(jan.initial).toBe(12_000_000);
+    expect(jan.summary.ending).toBe(12_000_000);
+
+    // Updating the fixed amount updates the entire carried chain.
+    await putInitial(6_000_000);
+    const janUpdated = await getMonth(env, "2027-01");
+    // Nov: 6M + 1M = 7M; Dec: 6M + 7M - 4M = 9M; Jan: 6M + 9M = 15M.
+    expect(janUpdated.fixedInitial).toBe(6_000_000);
+    expect(janUpdated.prevRemaining).toBe(9_000_000);
+    expect(janUpdated.initial).toBe(15_000_000);
+  });
+
+  it("ignores unmaterialized previous months even when an earlier month exists", async () => {
+    await putInitial(10_000_000);
+    await createEntry("2026-10", { kind: "income", name: "Bonus", amount: 5_000, date: "2026-10-01" });
+
+    // 2026-11 is not materialized, so 2026-12 has no prev month remaining balance.
+    const dec = await getMonth(env, "2026-12");
+    expect(dec.prevRemaining).toBeNull();
+    expect(dec.initial).toBe(10_000_000);
+    expect(dec.summary.ending).toBe(10_000_000);
+  });
+
+  it("carries over negative and zero previous month remaining balances", async () => {
+    await putInitial(1_000_000);
+    await createEntry("2026-11", { kind: "expense", name: "Big bill", amount: 3_500, date: "2026-11-01" });
+
+    // Nov ending = 1M - 3.5M = -2.5M; Dec initial = 1M + (-2.5M) = -1.5M.
+    const dec = await getMonth(env, "2026-12");
+    expect(dec.prevRemaining).toBe(-2_500_000);
+    expect(dec.initial).toBe(-1_500_000);
+
+    // Spend/earn to bring Dec ending to exactly 0: +1.5M income.
+    await createEntry("2026-12", { kind: "income", name: "Cover", amount: 1_500, date: "2026-12-02" });
+    const jan = await getMonth(env, "2027-01");
+    expect(jan.prevRemaining).toBe(0);
+    expect(jan.initial).toBe(1_000_000);
+  });
+
+  it("excludes notes and soft-deleted items from previous month remaining balance", async () => {
+    await putInitial(2_000_000);
+    const expRes = await createEntry("2026-11", {
+      kind: "expense",
+      name: "Deleted expense",
+      amount: 500,
+      date: "2026-11-02",
+    });
+    const exp = (await expRes.json()) as { id: number };
+    await authedFetch(`/api/entry/${exp.id}`, { method: "DELETE" });
+
+    await env.DB.prepare(
+      `INSERT INTO entries (ym, kind, name, amount, date, position)
+       VALUES ('2026-11', 'note', 'Ignored note', 999000, '2026-11-02', 2)`,
+    ).run();
+
+    const dec = await getMonth(env, "2026-12");
+    expect(dec.prevRemaining).toBe(2_000_000);
+    expect(dec.initial).toBe(4_000_000);
   });
 });
