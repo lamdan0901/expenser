@@ -17,7 +17,7 @@ export async function handleGetSummary(env: Env, ym: string): Promise<Response> 
     initial: view.initial,
     income: view.summary.income,
     expense: view.summary.expense,
-    ending: view.summary.ending,
+    ending: view.summary.ending,//
   });
 }
 

@@ -32,7 +32,7 @@ import {
 import { handleExportMonth, handleGetSummary } from "./summary";
 import {
   handleCreateTemplate,
-  handleDeleteTemplate,
+  handleDeleteTemplate,//s
   handleListTemplates,
   handlePatchTemplate,
 } from "./templates";

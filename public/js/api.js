@@ -10,7 +10,7 @@ export class ApiError extends Error {
     this.name = "ApiError";
     this.status = status;
     this.body = body;
-  }
+  } //#
 }
 
 async function request(path, options = {}) {
