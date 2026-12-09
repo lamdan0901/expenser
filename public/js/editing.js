@@ -9,18 +9,22 @@ import {
   createDebtEntry,
   createEntry,
   createFixedRow,
+  createNote,
   deleteDebtEntry,
   deleteEntry,
   deleteFixedRow,
+  deleteNote,
   deleteTemplate,
   exportMonthUrl,
   patchDebtEntry,
   patchEntry,
   patchFixedRow,
+  patchNote,
   patchTemplate,
   reorderDebtEntries,
   reorderEntries,
   reorderFixed,
+  reorderNotes,
   setCollapsedSections,
   setInitialBalance,
   setInitialDebt,
@@ -186,7 +190,8 @@ function syncMobileEditing(row) {
   row.setAttribute("role", mobile.matches ? "button" : "row");
   if (mobile.matches) {
     const item = rowData.get(row);
-    row.setAttribute("aria-label", `Edit ${item.name}, ${fmtVND(item.amount)}`);
+    const amount = item.kind === "note" ? "" : `, ${fmtVND(item.amount)}`;
+    row.setAttribute("aria-label", `Edit ${item.name}${amount}`);
   } else row.removeAttribute("aria-label");
   for (const text of row.querySelectorAll(".txt[data-field]")) {
     text.contentEditable = String(!mobile.matches);
@@ -277,17 +282,20 @@ function prepareDateEditable(input, row) {
       return;
     }
 
-    const { min, max } = monthISOBounds(item.ym);
-    if (newDate < min || newDate > max) {
-      config.onNotice("Pick a day inside the open month.");
-      input.value = item.date;
-      if (label) label.textContent = prettyDate(item.date);
-      return;
+    if (item.kind !== "note") {
+      const { min, max } = monthISOBounds(item.ym);
+      if (newDate < min || newDate > max) {
+        config.onNotice("Pick a day inside the open month.");
+        input.value = item.date;
+        if (label) label.textContent = prettyDate(item.date);
+        return;
+      }
     }
 
     row.classList.add("row-busy");
     try {
       if (item.kind === "debt") await patchDebtEntry(item.id, { date: newDate });
+      else if (item.kind === "note") await patchNote(item.id, { date: newDate });
       else await patchEntry(item.id, { date: newDate });
       item.date = newDate;
       rowData.set(row, item);
@@ -392,6 +400,8 @@ async function commitEdit(text) {
       else await patchFixedRow(item.ym, item.id, { [field]: value });
     } else if (item.kind === "debt") {
       await patchDebtEntry(item.id, { [field]: value });
+    } else if (item.kind === "note") {
+      await patchNote(item.id, { [field]: value });
     } else {
       await patchEntry(item.id, { [field]: value });
     }
@@ -547,6 +557,7 @@ async function saveOrder(tbody) {
   try {
     if (isFixedKind(kind)) await reorderFixed(item.ym, kind, ids);
     else if (kind === "debt") await reorderDebtEntries(item.ym, ids);
+    else if (kind === "note") await reorderNotes(ids);
     else await reorderEntries(item.ym, kind, ids);
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
@@ -589,6 +600,8 @@ async function commitDelete(key) {
       else await deleteFixedRow(item.ym, item.id);
     } else if (item.kind === "debt") {
       await deleteDebtEntry(item.id);
+    } else if (item.kind === "note") {
+      await deleteNote(item.id);
     } else {
       await deleteEntry(item.id);
     }
@@ -653,7 +666,7 @@ function addDraft(kind) {
     return;
   }
 
-  const date = isFixedKind(kind) ? null : defaultDate(activeYm);
+  const date = isFixedKind(kind) ? null : kind === "note" ? todayIso() : defaultDate(activeYm);
   const row = draftRow(kind, date);
   tbody.prepend(row);
 
@@ -717,7 +730,8 @@ function draftRow(kind, date) {
 
   // Fixed sections have no date column; their rows repeat every month.
   if (!isFixedKind(kind)) {
-    const td = createDateCell(date, activeYm);
+    // Notes are shared, so their date is free-standing rather than month-bound.
+    const td = createDateCell(date, kind === "note" ? null : activeYm);
     const dateInput = td.querySelector(".cell-date-input");
     const dateLabel = td.querySelector(".date-lbl");
     if (dateInput !== null) {
@@ -753,7 +767,7 @@ function draftRow(kind, date) {
         const state = draftState.get(row);
         if (state !== undefined && dateInput.value) {
           const { min, max } = monthISOBounds(activeYm);
-          if (dateInput.value >= min && dateInput.value <= max) {
+          if (kind === "note" || (dateInput.value >= min && dateInput.value <= max)) {
             state.item.date = dateInput.value;
             if (dateLabel !== null) dateLabel.textContent = prettyDate(dateInput.value);
           } else {
@@ -897,7 +911,20 @@ async function saveDraft(row, focusAmount = false) {
     let saved;
     let created;
 
-    if (fixed) {
+    if (item.kind === "note") {
+      saved = await createNote({
+        name: item.name,
+        date: item.date,
+        comment: item.comment,
+      });
+      created = {
+        id: saved.id,
+        kind: "note",
+        name: item.name,
+        date: item.date,
+        comment: item.comment,
+      };
+    } else if (fixed) {
       saved = await createFixedRow(item.ym, {
         kind: item.kind,
         name: item.name,
@@ -952,7 +979,8 @@ async function saveDraft(row, focusAmount = false) {
     // next reload.
     if (draftState.get(row) !== state || !row.isConnected) {
       try {
-        if (fixed) await deleteFixedRow(item.ym, saved.id);
+        if (item.kind === "note") await deleteNote(saved.id);
+        else if (fixed) await deleteFixedRow(item.ym, saved.id);
         else if (item.kind === "debt") await deleteDebtEntry(saved.id);
         else await deleteEntry(saved.id);
       } catch {
@@ -1191,6 +1219,8 @@ function errorMessage(error) {
         return "That comment could not be saved.";
       case "invalid_ids":
         return "Could not save the new order.";
+      case "invalid_date":
+        return "Pick a valid date.";
       case "date_out_of_month":
         return "Pick a day inside the open month.";
       case "not_found":

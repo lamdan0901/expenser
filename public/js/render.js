@@ -131,7 +131,7 @@ export function renderMonth(view) {
 
   const income = view.entries.filter((entry) => entry.kind === "income");
   const expense = view.entries.filter((entry) => entry.kind === "expense");
-  const notes = view.entries.filter((entry) => entry.kind === "note");
+  const notes = view.notes ?? [];
   const debt = (view.debt && view.debt.entries) || [];
 
   const fixedIncome = view.fixed.filter((row) => row.kind === "fixed_income");
@@ -170,7 +170,8 @@ export function addEntry(entry, ym) {
 
   expandSection(tbody.closest(".section"));
 
-  sheet.entries = [entry, ...sheet.entries];
+  sheet.entries = entry.kind === "note" ? sheet.entries : [entry, ...sheet.entries];
+  sheet.notes = entry.kind === "note" ? [entry, ...(sheet.notes ?? [])] : sheet.notes;
   paintTotals();
   flash(row);
 }
@@ -223,6 +224,8 @@ export function patchRowModel(ym, kind, id, fields) {
     list = (sheet.debt && sheet.debt.entries) || [];
   } else if (isFixedKind(kind)) {
     list = sheet.fixed;
+  } else if (kind === "note") {
+    list = sheet.notes ?? [];
   } else {
     list = sheet.entries;
   }
@@ -261,6 +264,8 @@ export function forgetRow(ym, kind, id) {
     }
   } else if (isFixedKind(kind)) {
     sheet.fixed = sheet.fixed.filter((row) => !(row.kind === kind && row.id === id));
+  } else if (kind === "note") {
+    sheet.notes = (sheet.notes ?? []).filter((note) => note.id !== id);
   } else {
     sheet.entries = sheet.entries.filter((entry) => !(entry.kind === kind && entry.id === id));
   }
@@ -291,7 +296,12 @@ export function getDebtRemaining() {
 export function updateEntry(ym, kind, id, fields) {
   if (sheet === null || sheet.ym !== ym) return;
   patchRowModel(ym, kind, id, fields);
-  const list = kind === "debt" ? sheet.debt.entries : sheet.entries;
+  const list =
+    kind === "debt"
+      ? sheet.debt.entries
+      : kind === "note"
+        ? sheet.notes ?? []
+        : sheet.entries;
   const entry = list.find((item) => item.id === id && (kind === "debt" || item.kind === kind));
   const previous = document.querySelector(`tr[data-kind="${kind}"][data-id="${id}"]`);
   if (entry && previous) {
@@ -344,7 +354,7 @@ function entryRow(entry, ym) {
 
   if (entry.kind !== "note") tr.append(amountCell(entry.amount, entry.kind));
 
-  tr.append(createDateCell(entry.date, ym), commentCell(entry.comment), actionCell());
+  tr.append(createDateCell(entry.date, entry.kind === "note" ? null : ym), commentCell(entry.comment), actionCell());
 
   wireRow(tr, {
     ym,

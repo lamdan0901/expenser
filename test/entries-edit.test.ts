@@ -174,26 +174,6 @@ describe("PATCH /api/entry/:id", () => {
     expect(view.entries.map((entry) => entry.position)).toEqual([3, 2]);
   });
 
-  it("keeps a note's amount NULL when a patch carries one", async () => {
-    const id = await makeEntry("2026-11", {
-      kind: "note",
-      name: "Remember",
-      date: "2026-11-02",
-    });
-
-    const response = await patchEntry(id, { name: "Remember this", amount: 999 });
-
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({
-      id,
-      name: "Remember this",
-      amount: null,
-    });
-    await expect(getMonth(env, "2026-11")).resolves.toMatchObject({
-      entries: [{ id, name: "Remember this", amount: null }],
-    });
-  });
-
   it("rejects a date outside the entry's month and leaves the row unchanged", async () => {
     const id = await makeEntry("2026-11", {
       kind: "expense",
@@ -375,22 +355,23 @@ describe("POST /api/month/:ym/reorder", () => {
     expect(view.entries.map((entry) => entry.position)).toEqual([2, 1]);
   });
 
-  it("returns 400 when ids do not belong to the named kind", async () => {
+  it("rejects ids that do not belong to the named kind", async () => {
     const expense = await makeEntry("2026-11", {
       kind: "expense",
       name: "Groceries",
       amount: 170,
       date: "2026-11-02",
     });
-    const note = await makeEntry("2026-11", {
-      kind: "note",
-      name: "Remember",
+    const income = await makeEntry("2026-11", {
+      kind: "income",
+      name: "Freelance",
+      amount: 800,
       date: "2026-11-03",
     });
 
     const response = await reorder("2026-11", {
       kind: "expense",
-      ids: [expense, note],
+      ids: [expense, income],
     });
 
     expect(response.status).toBe(400);

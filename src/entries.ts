@@ -1,9 +1,10 @@
-// Manual sheet entries: the income, expense and note rows a user adds to a
-// month. Rows store full VND; create accepts the k-scale integer the composer
-// collects and converts it with `kIntoVnd`, while an inline edit sends the
-// full-VND integer the cell displayed. New rows always go on top of the month's
-// single position sequence (positions span all kinds), and the first write
-// materializes the month so its fixed rows become a snapshot.
+// Manual sheet entries: the income and expense rows a user adds to a month.
+// Notes are not entries any more: they live in the shared `notes` table and are
+// shown by every month (see `notes.ts`). Rows store full VND; create accepts the
+// k-scale integer the composer collects and converts it with `kIntoVnd`, while
+// an inline edit sends the full-VND integer the cell displayed. New rows always
+// go on top of the month's single position sequence (positions span both kinds),
+// and the first write materializes the month so its fixed rows become a snapshot.
 //
 // Edits keep a row on its stored month, so a patched date must still fall
 // inside it. Deletes are soft so history survives. A reorder rewrites positions
@@ -15,8 +16,8 @@ import { materializeMonth, type Entry, type EntryKind } from "./month";
 export interface NewEntry {
   kind: EntryKind;
   name: string;
-  /** Full VND; always null for notes. */
-  amount: number | null;
+  /** Full VND; always positive for an income or expense. */
+  amount: number;
   /** ISO `YYYY-MM-DD`; the route defaults an omitted date to today. */
   date: string;
   comment: string;
@@ -57,7 +58,7 @@ export async function createEntry(
   return { id: meta.last_row_id };
 }
 
-/** Editable entry fields; `amount` is full VND and notes ignore it. */
+/** Editable entry fields; `amount` is full VND. */
 export interface EntryPatch {
   name?: string;
   amount?: number;
@@ -169,10 +170,9 @@ export async function handleCreateEntry(
   const name = readName(body.name);
   if (name === null) return error("invalid_name");
 
-  // Notes carry no amount, so anything sent for one is ignored; the other
-  // kinds require a positive whole number of thousands.
-  const amount = kind === "note" ? null : readAmount(body.amount);
-  if (kind !== "note" && amount === null) return error("invalid_amount");
+  // Every entry kind carries an amount; notes use the shared notes API.
+  const amount = readAmount(body.amount);
+  if (amount === null) return error("invalid_amount");
 
   const date = readDate(body.date, ym);
   if (date === null) return error("date_out_of_month");
@@ -210,8 +210,9 @@ export async function handlePatchEntry(
     fields.name = name;
   }
 
-  // Notes always store a NULL amount, so anything sent for one is ignored.
-  if ("amount" in body && existing.kind !== "note") {
+  // Notes no longer travel through the entry routes, so every patchable row
+  // has an amount.
+  if ("amount" in body) {
     const amount = readVnd(body.amount);
     if (amount === null) return error("invalid_amount");
     fields.amount = amount;
@@ -268,7 +269,7 @@ export async function handleReorderEntries(
 }
 
 function isKind(value: unknown): value is EntryKind {
-  return value === "income" || value === "expense" || value === "note";
+  return value === "income" || value === "expense";
 }
 
 /** Trims a submitted name; `null` when absent, non-string or blank. */

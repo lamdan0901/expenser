@@ -3,6 +3,7 @@
 // rules and the note-exclusion math stay in one place.
 import { isYm } from "./month-utils";
 import { getMonth, type Entry } from "./month";
+import type { Note } from "./notes";
 
 /**
  * `GET /api/summary/:ym` — the four balance numbers. `getMonth` already ignores
@@ -25,8 +26,8 @@ const CSV_HEADER = ["name", "amount", "date", "kind", "comment"];
 
 /**
  * `GET /api/month/:ym/export` — the whole sheet as a browser download. Fixed
- * rows carry no day, so their `date` is empty; notes keep their row but have no
- * amount, matching the sheet.
+ * rows carry no day, so their `date` is empty; the shared notes appear on every
+ * month's export with no amount, matching the sheet.
  */
 export async function handleExportMonth(env: Env, ym: string): Promise<Response> {
   if (!isYm(ym)) return Response.json({ error: "invalid_ym" }, { status: 400 });
@@ -36,6 +37,7 @@ export async function handleExportMonth(env: Env, ym: string): Promise<Response>
     CSV_HEADER,
     ...view.fixed.map((row) => [row.name, formatVnd(row.amount), "", row.kind, row.comment]),
     ...view.entries.map(entryRow),
+    ...view.notes.map(noteRow),
   ];
 
   return new Response(rows.map(toCsvLine).join("\r\n") + "\r\n", {
@@ -48,10 +50,14 @@ export async function handleExportMonth(env: Env, ym: string): Promise<Response>
 
 /** A note never shows an amount, even if a stored row somehow has one. */
 function entryRow(entry: Entry): string[] {
-  const amount =
-    entry.kind === "note" || entry.amount === null ? "" : formatVnd(entry.amount);
+  const amount = entry.amount === null ? "" : formatVnd(entry.amount);
 
   return [entry.name, amount, entry.date, entry.kind, entry.comment];
+}
+
+/** A shared note: no amount and its own free-standing date. */
+function noteRow(note: Note): string[] {
+  return [note.name, "", note.date, "note", note.comment];
 }
 
 /** `500000` → `500,000 ₫` — VND, comma thousands, no decimals. */

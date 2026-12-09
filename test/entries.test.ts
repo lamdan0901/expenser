@@ -214,24 +214,16 @@ describe("POST /api/month/:ym/entry", () => {
     await expect(countEntries()).resolves.toBe(0);
   });
 
-  it("creates a note with a NULL amount, ignoring any amount sent", async () => {
-    const withoutAmount = await createEntry("2026-11", {
+  it("rejects the note kind; notes belong to the shared list", async () => {
+    const response = await createEntry("2026-11", {
       kind: "note",
       name: "Remember",
       date: "2026-11-02",
     });
-    const withAmount = await createEntry("2026-11", {
-      kind: "note",
-      name: "Also remember",
-      amount: 999,
-      date: "2026-11-03",
-    });
 
-    expect(withoutAmount.status).toBe(201);
-    expect(withAmount.status).toBe(201);
-
-    const rows = await storedEntries("2026-11");
-    expect(rows.map((row) => row.amount)).toEqual([null, null]);
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({ error: "invalid_kind" });
+    await expect(countEntries()).resolves.toBe(0);
   });
 
   it("creates income from k input", async () => {

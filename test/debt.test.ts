@@ -213,10 +213,20 @@ describe("Debt API and Rollover", () => {
 
   it("reorders debt entries", async () => {
     const e1 = (await (
-      await createDebt("2026-11", { direction: "add", name: "First", amount: 1000 })
+      await createDebt("2026-11", {
+        direction: "add",
+        name: "First",
+        amount: 1000,
+        date: "2026-11-01",
+      })
     ).json()) as any;
     const e2 = (await (
-      await createDebt("2026-11", { direction: "pay", name: "Second", amount: 1000 })
+      await createDebt("2026-11", {
+        direction: "pay",
+        name: "Second",
+        amount: 1000,
+        date: "2026-11-02",
+      })
     ).json()) as any;
 
     const reorderRes = await reorderDebt("2026-11", [e2.id, e1.id]);

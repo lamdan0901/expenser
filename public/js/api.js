@@ -74,6 +74,26 @@ export function deleteEntry(id) {
   return sendJson("DELETE", `/api/entry/${id}`);
 }
 
+/** `POST /api/notes` — body `{name, date, comment}`; shared across months. */
+export function createNote(note) {
+  return sendJson("POST", "/api/notes", note);
+}
+
+/** `PATCH /api/notes/:id` — body carries only the fields being changed. */
+export function patchNote(id, fields) {
+  return sendJson("PATCH", `/api/notes/${id}`, fields);
+}
+
+/** `DELETE /api/notes/:id`. */
+export function deleteNote(id) {
+  return sendJson("DELETE", `/api/notes/${id}`);
+}
+
+/** `POST /api/notes/reorder` — body `{ids}`, ids bottom-up. */
+export function reorderNotes(ids) {
+  return sendJson("POST", "/api/notes/reorder", { ids });
+}
+
 /** `POST /api/month/:ym/reorder` — body `{kind, ids}`, ids bottom-up. */
 export function reorderEntries(ym, kind, ids) {
   return sendJson("POST", `/api/month/${encodeURIComponent(ym)}/reorder`, { kind, ids });

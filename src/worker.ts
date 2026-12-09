@@ -22,6 +22,7 @@ import {
   handleReorderFixedRows,
 } from "./fixed-rows";
 import { handleGetMonth } from "./month";
+import { handleCreateNote, handleDeleteNote, handlePatchNote, handleReorderNotes } from "./notes";
 import {
   handleGetCollapsed,
   handleInitialBalance,
@@ -72,11 +73,26 @@ export default {
           return handleListTemplates(env);
         case "POST /api/templates":
           return handleCreateTemplate(request, env);
+        case "POST /api/notes":
+          return handleCreateNote(request, env);
       }
 
       const monthRoute = /^\/api\/month\/([^/]+)$/.exec(pathname);
       if (monthRoute !== null && request.method === "GET") {
         return handleGetMonth(env, monthRoute[1]);
+      }
+
+      const noteReorderRoute = /^\/api\/notes\/reorder$/.exec(pathname);
+      if (noteReorderRoute !== null && request.method === "POST") {
+        return handleReorderNotes(request, env);
+      }
+
+      const noteIdRoute = /^\/api\/notes\/(\d+)$/.exec(pathname);
+      if (noteIdRoute !== null) {
+        const id = Number(noteIdRoute[1]);
+
+        if (request.method === "PATCH") return handlePatchNote(request, env, id);
+        if (request.method === "DELETE") return handleDeleteNote(env, id);
       }
 
       const summaryRoute = /^\/api\/summary\/([^/]+)$/.exec(pathname);

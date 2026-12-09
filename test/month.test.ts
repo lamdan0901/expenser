@@ -75,6 +75,7 @@ describe("GET /api/month/:ym", () => {
         },
       ],
       entries: [],
+      notes: [],
       summary: { income: 500_000, expense: 0, ending: 500_000 },
       debt: { initial: 0, remaining: 0, entries: [] },
     });

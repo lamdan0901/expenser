@@ -11,9 +11,10 @@ import { isYm, prevYm } from "./month-utils";
 import { INITIAL_BALANCE_KEY, openSettings, type Settings } from "./setup";
 import { listTemplates, type Template, type TemplateKind } from "./templates";
 import { getDebtView, type DebtView } from "./debt";
+import { listNotes, type Note } from "./notes";
 
-/** Entry kinds; notes carry no amount and never count towards sums. */
-export type EntryKind = "income" | "expense" | "note";
+/** Entry kinds; notes are a separate shared list (`notes.ts`). */
+export type EntryKind = "income" | "expense";
 
 /** A sheet row as the month view exposes it (full VND). */
 export interface Entry {
@@ -45,6 +46,8 @@ export interface MonthView {
   prevRemaining: number | null;
   fixed: FixedItem[];
   entries: Entry[];
+  /** One shared list, shown identically by every month. */
+  notes: Note[];
   summary: { income: number; expense: number; ending: number };
   debt: DebtView;
 }
@@ -107,7 +110,7 @@ export async function getMonth(env: Env, ym: string): Promise<MonthView> {
     ? await listFixedRows(env, ym)
     : (await listTemplates(env)).map(virtualRow);
   const entries = materialized ? await listEntries(env, ym) : [];
-  const debt = await getDebtView(env, ym);
+  const [debt, notes] = await Promise.all([getDebtView(env, ym), listNotes(env)]);
 
   return {
     ym,
@@ -117,6 +120,7 @@ export async function getMonth(env: Env, ym: string): Promise<MonthView> {
     prevRemaining,
     fixed,
     entries,
+    notes,
     summary: summarize(fixed, entries, initial),
     debt,
   };
@@ -147,7 +151,7 @@ async function listEntries(env: Env, ym: string): Promise<Entry[]> {
   const { results } = await env.DB.prepare(
     `SELECT id, kind, name, amount, date, comment, position
        FROM entries
-      WHERE ym = ? AND deleted = 0
+      WHERE ym = ? AND kind IN ('income', 'expense') AND deleted = 0
       ORDER BY position DESC, id DESC`,
   )
     .bind(ym)

@@ -95,12 +95,12 @@ async function seedPinnedMonth(): Promise<void> {
   await createEntry(YM, { kind: "income", name: "Freelance", amount: 800, date: "2026-11-02" });
   await createEntry(YM, { kind: "expense", name: "Groceries", amount: 170, date: "2026-11-02" });
 
-  // Stored with a non-null amount so the sum exclusion is really exercised.
+  // Stored once in the shared list, without an amount, matching the sheet.
   await env.DB.prepare(
-    `INSERT INTO entries (ym, kind, name, amount, date, position)
-     VALUES (?, 'note', 'Remember', 999000, ?, 3)`,
+    `INSERT INTO notes (name, date, comment, position)
+     VALUES ('Remember', ?, '', 1)`,
   )
-    .bind(YM, "2026-11-02")
+    .bind("2026-11-02")
     .run();
 }
 
@@ -112,6 +112,7 @@ beforeEach(async () => {
     env.DB.prepare("DELETE FROM months"),
     env.DB.prepare("DELETE FROM templates"),
     env.DB.prepare("DELETE FROM settings"),
+    env.DB.prepare("DELETE FROM notes"),
   ]);
 });
 
@@ -224,6 +225,15 @@ describe("GET /api/month/:ym/export", () => {
     ]);
     expect(byName.get("Remember")![1]).toBe("");
     expect(rows.flat().join(",")).not.toContain("999,000");
+  });
+
+  it("exports the shared notes on every month, not just the note's date month", async () => {
+    await seedPinnedMonth();
+
+    const rows = parseCsv(await (await getExport("2026-12")).text());
+
+    const byName = new Map(rows.slice(1).map((row) => [row[0], row]));
+    expect(byName.get("Remember")).toEqual(["Remember", "", "2026-11-02", "note", ""]);
   });
 
   it("escapes commas, quotes and newlines per RFC 4180", async () => {

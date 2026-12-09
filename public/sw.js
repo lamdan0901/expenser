@@ -2,7 +2,7 @@
 // Caches shell assets for fast loading and offline fallback.
 // Never caches API requests to preserve live financial state.
 
-const CACHE_NAME = "expenser-v3";
+const CACHE_NAME = "expenser-v4";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
